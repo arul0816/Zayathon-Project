@@ -142,8 +142,8 @@ const Navbar = () => {
       gradient: "from-green-400 to-emerald-500"
     },
     {
-      name: "Career Aptitude Test",
-      href: "/career-ai",
+      name: "Deep Research",
+      href: "/deep-research",
       id: "ai-advisor", // Changed from "advisor" to "ai-advisor"
       icon: "",
       gradient: "from-pink-400 to-rose-500"

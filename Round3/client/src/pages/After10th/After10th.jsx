@@ -161,10 +161,11 @@ const After10th = () => {
 
       <style jsx>{`
         .animation-delay-0 { animation-delay: 0ms; }
-        .animation-delay-200 { animation-delay: 200ms; }
-        .animation-delay-400 { animation-delay: 400ms; }
-        .animation-delay-2000 { animation-delay: 2000ms; }
-        .animation-delay-4000 { animation-delay: 4000ms; }
+.animation-delay-200 { animation-delay: 200ms; }
+.animation-delay-400 { animation-delay: 400ms; }
+.animation-delay-2000 { animation-delay: 2000ms; }
+.animation-delay-4000 { animation-delay: 4000ms; }
+
       `}</style>
     </div>
   );

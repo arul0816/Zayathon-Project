@@ -6,7 +6,7 @@
 
 import React, { useState, useEffect, useRef } from "react";
 import useDeepResearch from "../hooks/useDeepResearch";
-import "./DeepResearchChat.css";
+import "./DeepResearchchat.css";
 
 const DeepResearchChat = ({ userProfile = {} }) => {
   const {

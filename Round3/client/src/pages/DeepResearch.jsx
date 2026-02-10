@@ -1,5 +1,5 @@
 import React, { useContext, useEffect } from "react";
-import DeepResearchChat from "../components/DeepResearchChat";
+import DeepResearchChat from "../components/DeepResearchchat";
 import ScrollToTop from "../components/ScrollToTop";
 import { AppContext } from "../context/AppContext";
 import { useNavigate } from "react-router-dom";

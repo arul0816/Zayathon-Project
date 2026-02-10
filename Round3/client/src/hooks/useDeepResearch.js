@@ -47,6 +47,7 @@ export const useDeepResearch = () => {
             headers: {
               "Content-Type": "application/json",
             },
+            timeout: 130000, // 130 seconds to match server timeout
           }
         );
 
@@ -57,7 +58,7 @@ export const useDeepResearch = () => {
           setConversationId(data.conversationId);
         }
 
-        // Add to message history
+        // Add to message history with all data
         setMessages((prev) => [
           ...prev,
           {
@@ -67,12 +68,14 @@ export const useDeepResearch = () => {
           },
           {
             role: "assistant",
-            content: data.guidance,
-            sources: data.sources,
+            content: data.guidance || "I couldn't generate a response. Please try again.",
+            sources: data.sources || [],
             followupNeeded: data.followupNeeded,
             followupQuestion: data.followupQuestion,
             processingTime: data.processingTime,
             timestamp: data.timestamp,
+            isFromFallback: data.isFromFallback,
+            systemMessage: data.systemMessage,
           },
         ]);
 
@@ -82,11 +85,12 @@ export const useDeepResearch = () => {
           success: true,
           guidance: data.guidance,
           research: data.research,
-          sources: data.sources,
+          sources: data.sources || [],
           followupNeeded: data.followupNeeded,
           followupQuestion: data.followupQuestion,
           processingTime: data.processingTime,
           conversationId: data.conversationId,
+          isFromFallback: data.isFromFallback,
         };
       } catch (err) {
         if (err.name === "CanceledError") {
@@ -98,7 +102,8 @@ export const useDeepResearch = () => {
         const errorMessage =
           err.response?.data?.message ||
           err.response?.data?.error ||
-          err.message;
+          err.message ||
+          "Failed to get guidance. Please try again.";
 
         if (err.response?.status === 503) {
           setIsServiceAvailable(false);
@@ -227,13 +232,19 @@ export const useDeepResearch = () => {
         withCredentials: true,
       });
 
-      setIsServiceAvailable(response.data.success || response.status === 200);
+      // Service is available in operational or fallback mode
+      setIsServiceAvailable(response.data.success !== false);
+      if (response.data.deepAI === "fallback_mode" || response.data.deepAI === "unreachable") {
+        console.log("⚠️ Deep Research AI in fallback mode - using knowledge base");
+      }
       return response.data;
     } catch (err) {
-      setIsServiceAvailable(false);
+      // Even if health check fails, we can still function with fallback
+      console.log("⚠️ Health check failed, but fallback mode is available");
+      setIsServiceAvailable(true);
       return {
-        success: false,
-        deepAI: "unreachable",
+        success: true,
+        deepAI: "fallback_mode",
         error: err.message,
       };
     }
