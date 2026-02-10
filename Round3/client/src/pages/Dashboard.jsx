@@ -3,7 +3,7 @@ import React, { useState, useEffect, useContext } from 'react';
 import { AppContext } from '../context/AppContext';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'react-toastify';
-import DeepResearchChat from '../components/DeepResearchChat';
+import DeepResearchChat from '../components/DeepResearchchat';
 
 const Dashboard = () => {
   const navigate = useNavigate();

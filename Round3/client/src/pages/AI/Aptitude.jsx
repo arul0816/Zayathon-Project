@@ -1,1039 +1,965 @@
-import React, { useState, useEffect, useCallback } from 'react';
+// client/src/pages/AI/Aptitude.jsx
+import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import {
-  FaRobot,
-  FaArrowRight,
-  FaArrowLeft,
-  FaCheck,
-  FaLightbulb,
-  FaUserGraduate,
-  FaTrophy,
-  FaChartLine,
-  FaBook,
-  FaBullseye,
-  FaSpinner
-} from 'react-icons/fa';
+import { FaRobot, FaArrowRight, FaArrowLeft, FaCheck, FaHistory, FaLightbulb } from 'react-icons/fa';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'react-hot-toast';
 import axios from 'axios';
 import { BACKENDURL } from '../../Config/Config';
 
-/* ========== CONSTANTS & CONFIG ========== */
-
-const CONFIDENCE_THRESHOLD = 0.75;
-const PHASE_DELAY = 300; // Animation delay
-
-// Import question bank from backend service
-const QUESTION_BANK = window.__QUESTION_BANK__ || {};
-
-const FLOW = {
-  AFTER_10: 'after_10th',
-  AFTER_12: 'after_12th'
-};
-
-const PHASES = {
-  after_10th: ['phase1', 'phase2', 'phase3'],
-  after_12th: ['profile_check', 'phase1', 'phase2', 'phase3']
-};
-
-// Career field metadata
-const CAREER_FIELDS_METADATA = {
-  engineering: {
-    name: '🏗️ Engineering / Technology',
-    icon: '⚙️',
-    description: 'Design, build, and innovate technological solutions',
-    phase2Groups: ['Computer/IT', 'Core Engineering', 'Applied Sciences', 'Polytechnic'],
-    phase3Courses: ['Computer Science', 'AI & Data Science', 'Cyber Security', 'Mechanical', 'Civil', 'Electrical'],
-    strengths: ['Problem-solving', 'Logical thinking', 'Technical skills'],
-    whySuitsYou: 'Your analytical approach and technical aptitude align perfectly with engineering demands.'
-  },
-  medical: {
-    name: '⚕️ Medical / Health Sciences',
-    icon: '🏥',
-    description: 'Diagnose, treat, and advance human health',
-    phase2Groups: ['MBBS', 'Nursing', 'Allied Health', 'Pharmacy'],
-    phase3Courses: ['MBBS', 'Nursing', 'Physiotherapy', 'Pharmacy', 'Dental Science', 'Biotech'],
-    strengths: ['Scientific aptitude', 'Compassion', 'Precision'],
-    whySuitsYou: 'Your care for people and strong scientific foundation make healthcare your ideal path.'
-  },
-  commerce: {
-    name: '💼 Commerce / Finance',
-    icon: '💰',
-    description: 'Manage business, finance, and economic development',
-    phase2Groups: ['B.Com', 'BBA', 'CA/CS', 'Economics'],
-    phase3Courses: ['B.Com', 'BBA', 'CA', 'CS', 'Accountancy', 'Financial Analysis'],
-    strengths: ['Numerical aptitude', 'Business insight', 'Management'],
-    whySuitsYou: 'Your financial acumen and business mindset position you for success in commerce.'
-  },
-  arts: {
-    name: '🎨 Arts / Humanities',
-    icon: '✍️',
-    description: 'Express creativity and explore human culture',
-    phase2Groups: ['Fine Arts', 'Literature', 'Media', 'Philosophy'],
-    phase3Courses: ['Fine Arts', 'Literature', 'Journalism', 'Philosophy', 'History', 'Design'],
-    strengths: ['Creativity', 'Communication', 'Critical thinking'],
-    whySuitsYou: 'Your creative expression and communication skills thrive in humanities.'
-  },
-  law: {
-    name: '⚖️ Law & Legal',
-    icon: '📜',
-    description: 'Ensure justice and provide legal expertise',
-    phase2Groups: ['BA LLB', 'LLB', 'Judiciary', 'Corporate Law'],
-    phase3Courses: ['BA LLB', 'LLB', 'Constitutional Law', 'Corporate Law', 'Criminal Law', 'Judicial Services'],
-    strengths: ['Logical reasoning', 'Ethics', 'Communication'],
-    whySuitsYou: 'Your strong reasoning and ethical values make law a natural choice.'
-  },
-  research: {
-    name: '🔬 Research & Science',
-    icon: '🧪',
-    description: 'Advance knowledge through scientific inquiry',
-    phase2Groups: ['Pure Science', 'Applied Research', 'Technology Research'],
-    phase3Courses: ['Physics', 'Chemistry', 'Biology', 'Environmental Science', 'PhD Programs'],
-    strengths: ['Curiosity', 'Analytical thinking', 'Patience'],
-    whySuitsYou: 'Your inquisitive nature and scientific mindset drive discovery.'
-  },
-  management: {
-    name: '📊 Management & Leadership',
-    icon: '👥',
-    description: 'Lead teams and drive organizational success',
-    phase2Groups: ['MBA', 'BBA', 'Hotel Management', 'Event Management'],
-    phase3Courses: ['MBA', 'BBA', 'Entrepreneurship', 'Hotel Management', 'Business Analytics'],
-    strengths: ['Leadership', 'Decision-making', 'Strategic thinking'],
-    whySuitsYou: 'Your leadership qualities and strategic vision position you as a natural leader.'
-  }
-};
-
-
-/* ========== UTILITY FUNCTIONS ========== */
-
-/**
- * Calculate scores based on answers
- * Formula: (Interest × 0.4) + (Aptitude × 0.4) + (Personality × 0.2)
- */
-const calculateFieldScores = (answers, questions) => {
-  const scoreBreakdown = {};
-  
-  answers.forEach((answer, index) => {
-    if (!answer) return;
-    const question = questions[index];
-    if (!question) return;
-
-    const weights = answer.weight || {};
-    const questionWeight = question.weight || 1;
-    
-    Object.entries(weights).forEach(([field, score]) => {
-      if (!scoreBreakdown[field]) {
-        scoreBreakdown[field] = { interest: 0, aptitude: 0, personality: 0, raw: 0 };
-      }
-      
-      const adjustedScore = score * questionWeight;
-      if (question.type === 'interest') {
-        scoreBreakdown[field].interest += adjustedScore;
-      } else if (question.type === 'aptitude') {
-        scoreBreakdown[field].aptitude += adjustedScore;
-      } else if (question.type === 'personality') {
-        scoreBreakdown[field].personality += adjustedScore;
-      }
-      scoreBreakdown[field].raw += adjustedScore;
-    });
-  });
-
-  // Normalize scores using the formula
-  const finalScores = {};
-  Object.entries(scoreBreakdown).forEach(([field, breakdown]) => {
-    const normalized = (breakdown.interest * 0.4) + (breakdown.aptitude * 0.4) + (breakdown.personality * 0.2);
-    finalScores[field] = {
-      final: normalized,
-      ...breakdown
-    };
-  });
-
-  return finalScores;
-};
-
-/**
- * Get top N fields with confidence
- */
-const getTopFields = (fieldScores, count = 1) => {
-  const sorted = Object.entries(fieldScores)
-    .sort((a, b) => b[1].final - a[1].final)
-    .slice(0, count)
-    .map(([field, score]) => ({
-      field,
-      score: score.final,
-      breakdown: score
-    }));
-
-  if (sorted.length === 0) return [];
-
-  const topScore = sorted[0].score;
-  const totalScore = Object.values(fieldScores).reduce((sum, s) => sum + s.final, 0);
-  const confidence = totalScore > 0 ? topScore / totalScore : 0;
-
-  return { results: sorted, confidence };
-};
-
-/**
- * Adaptive question filtering based on flow
- */
-const getQuestionsForPhase = (flow, phase, questions) => {
-  if (!questions || !Array.isArray(questions)) return [];
-  
-  if (flow === FLOW.AFTER_10) {
-    switch (phase) {
-      case 'phase1':
-        return questions.filter(q => q.category === 'interest' || q.category === 'aptitude');
-      case 'phase2':
-        return questions.filter(q => q.category === 'personality');
-      case 'phase3':
-        return questions.filter(q => q.category === 'aptitude' || q.category === 'interest');
-      default:
-        return [];
-    }
-  }
-  return [];
-};
-
-/**
- * Aggregate scores from all phases
- */
-const aggregatePhaseScores = (allPhaseResults, currentPhaseScores) => {
-  const allScores = {};
-  let phaseCount = 0;
-
-  // Collect all phase scores
-  Object.entries(allPhaseResults).forEach(([phase, result]) => {
-    if (result.scores) {
-      phaseCount++;
-      Object.entries(result.scores).forEach(([field, score]) => {
-        if (!allScores[field]) {
-          allScores[field] = { interest: 0, aptitude: 0, personality: 0, count: 0 };
-        }
-        allScores[field].interest += (score.interest || 0);
-        allScores[field].aptitude += (score.aptitude || 0);
-        allScores[field].personality += (score.personality || 0);
-        allScores[field].count += 1;
-      });
-    }
-  });
-
-  // Include current phase if not already included
-  if (currentPhaseScores && Object.keys(allScores).length === 0) {
-    return currentPhaseScores;
-  }
-
-  // Average the scores
-  const finalScores = {};
-  Object.entries(allScores).forEach(([field, score]) => {
-    const avgCount = phaseCount > 0 ? phaseCount : 1;
-    finalScores[field] = {
-      interest: Math.round((score.interest / avgCount) || 0),
-      aptitude: Math.round((score.aptitude / avgCount) || 0),
-      personality: Math.round((score.personality / avgCount) || 0),
-      final: Math.round(((score.interest / avgCount) * 0.4) + 
-                       ((score.aptitude / avgCount) * 0.4) + 
-                       ((score.personality / avgCount) * 0.2))
-    };
-  });
-
-  return Object.keys(finalScores).length > 0 ? finalScores : currentPhaseScores;
-};
-
-/**
- * Generate explainable insights for results
- */
-const generateInsights = (fieldName, fieldScores, selectedAnswers, questions) => {
-  const field = CAREER_FIELDS_METADATA[fieldName] || {};
-  const fieldScore = fieldScores[fieldName] || {};
-
-  return {
-    primaryReason: field.whySuitsYou || 'Based on your assessment results.',
-    strengths: field.strengths || [],
-    scoreBreakdown: {
-      interest: Math.round(fieldScore.interest || 0),
-      aptitude: Math.round(fieldScore.aptitude || 0),
-      personality: Math.round(fieldScore.personality || 0),
-      final: Math.round(fieldScore.final || 0)
-    },
-    recommendedCourses: field.phase3Courses || [],
-    careerPaths: [
-      'Higher Education', 
-      'Skill Development', 
-      'Internship Programs',
-      'Professional Certifications'
-    ]
-  };
-};
-
-/* ========== MAIN COMPONENT ========== */
+const CONFIDENCE_THRESHOLD = 0.8; // 80% confidence required
 
 const Aptitude = ({ isLoggedIn, userData }) => {
   const navigate = useNavigate();
-
-  // State management
   const [currentPhase, setCurrentPhase] = useState('welcome');
-  const [flow, setFlow] = useState(null);
-  const [loading, setLoading] = useState(false);
-
-  // Question & answer tracking
-  const [questions, setQuestions] = useState([]);
-  const [currentQuestionIndex, setCurrentQuestionIndex] = useState(0);
-  const [answers, setAnswers] = useState([]);
-  const [phaseAnswers, setPhaseAnswers] = useState([]);
-
-  // Results tracking
-  const [allPhaseResults, setAllPhaseResults] = useState({});
-  const [fieldScores, setFieldScores] = useState({});
-  const [selectedField, setSelectedField] = useState(null);
+  const [phase1Answers, setPhase1Answers] = useState([]);
+  const [phase2Answers, setPhase2Answers] = useState([]);
+  const [interestProfile, setInterestProfile] = useState([]);
+  const [identifiedStream, setIdentifiedStream] = useState('');
   const [confidence, setConfidence] = useState(0);
-  const [insights, setInsights] = useState(null);
+  const [phase1Confidence, setPhase1Confidence] = useState(0);
+  const [phase2Confidence, setPhase2Confidence] = useState(0);
+  const [resultId, setResultId] = useState(null);
+  const [history, setHistory] = useState([]);
+  const [isLoading, setIsLoading] = useState(false);
+  const [currentQuestion, setCurrentQuestion] = useState(0);
+  const [followupRound, setFollowupRound] = useState(0);
 
-  // User profile (for After 12th)
-  const [userProfile, setUserProfile] = useState({
-    stream: null,
-    subjects: [],
-    entranceExam: null
-  });
-
-  /* ========== EFFECTS ========== */
-
+  // Redirect if not logged in
   useEffect(() => {
     if (!isLoggedIn) {
-      toast.error('Please login to continue');
-      navigate('/login');
+      toast.error('Please login to take the aptitude test');
+      window.location.href = '/login';
     }
-  }, [isLoggedIn, navigate]);
+  }, [isLoggedIn]);
 
-  // Fetch questions from backend or use mock data
-  useEffect(() => {
-    const fetchQuestions = async () => {
+  // Phase 1 Questions
+  const phase1Questions = [
+    {
+      id: 1,
+      question: "When solving a complex problem, you prefer to:",
+      options: [
+        { text: "Break it down into logical steps", value: "analytical" },
+        { text: "Think outside the box", value: "creative" },
+        { text: "Work with hands-on solutions", value: "practical" }
+      ]
+    },
+    {
+      id: 2,
+      question: "In group work, you tend to:",
+      options: [
+        { text: "Lead and coordinate the team", value: "social" },
+        { text: "Focus on technical aspects", value: "technical" },
+        { text: "Work independently on tasks", value: "practical" }
+      ]
+    },
+    {
+      id: 3,
+      question: "You find most satisfaction in:",
+      options: [
+        { text: "Understanding how things work", value: "analytical" },
+        { text: "Creating something new", value: "creative" },
+        { text: "Building practical solutions", value: "practical" }
+      ]
+    },
+    {
+      id: 4,
+      question: "Your learning style is more:",
+      options: [
+        { text: "Theory and concepts", value: "theoretical" },
+        { text: "Hands-on experiments", value: "practical" },
+        { text: "Real-world applications", value: "practical" }
+      ]
+    },
+    {
+      id: 5,
+      question: "At school/college, you enjoyed most:",
+      options: [
+        { text: "Maths and logical subjects", value: "analytical" },
+        { text: "Science practical labs", value: "practical" },
+        { text: "Language and literature", value: "creative" }
+      ]
+    }
+  ];
+
+  // Phase 1 Followup Questions - More specific to boost confidence
+  const phase1FollowupQuestions = [
+    {
+      id: 'f1',
+      question: "When faced with a new technology, you prefer to:",
+      options: [
+        { text: "Understand the underlying principles first", value: "analytical" },
+        { text: "Jump in and experiment", value: "practical" },
+        { text: "Use it creatively to solve problems", value: "creative" }
+      ]
+    },
+    {
+      id: 'f2',
+      question: "Your ideal work environment involves:",
+      options: [
+        { text: "Research and analysis", value: "analytical" },
+        { text: "Hands-on development and building", value: "practical" },
+        { text: "Novel ideas and innovation", value: "creative" }
+      ]
+    },
+    {
+      id: 'f3',
+      question: "In your education, you performed best in:",
+      options: [
+        { text: "Subjects requiring logical thinking", value: "analytical" },
+        { text: "Subjects with practical applications", value: "practical" },
+        { text: "Subjects involving creativity and expression", value: "creative" }
+      ]
+    }
+  ];
+
+  // Phase 2 Followup Questions - More specific stream refinement
+  const phase2FollowupQuestions = [
+    {
+      id: 'f1',
+      question: "Which appeals most to your future aspirations?",
+      options: [
+        { text: "Developing AI and machine learning", streamHint: "Technology" },
+        { text: "Pharmaceutical or medical research", streamHint: "Biology/Health" },
+        { text: "Aerospace or structural engineering", streamHint: "Science" },
+        { text: "Financial planning and investment", streamHint: "Commerce" },
+        { text: "Journalism or content creation", streamHint: "Arts/Humanities" }
+      ]
+    },
+    {
+      id: 'f2',
+      question: "Where do you see yourself in 10 years?",
+      options: [
+        { text: "Leading a tech startup", streamHint: "Technology" },
+        { text: "Running a medical practice", streamHint: "Biology/Health" },
+        { text: "Pioneering scientific discovery", streamHint: "Science" },
+        { text: "Managing a major corporation", streamHint: "Commerce" },
+        { text: "Influencing society through media", streamHint: "Arts/Humanities" }
+      ]
+    }
+  ];
+
+  // Phase 2 Questions
+  const phase2Questions = [
+    {
+      id: 1,
+      question: "Which appeals to you most?",
+      options: [
+        { text: "Designing and building bridges", streamHint: "Science" },
+        { text: "Writing creative content", streamHint: "Arts/Humanities" },
+        { text: "Managing finances", streamHint: "Commerce" },
+        { text: "Performing surgery", streamHint: "Biology/Health" },
+        { text: "Coding software applications", streamHint: "Technology" }
+      ]
+    },
+    {
+      id: 2,
+      question: "Your dream job involves:",
+      options: [
+        { text: "Working with cutting-edge technology", streamHint: "Technology" },
+        { text: "Helping patients or people", streamHint: "Biology/Health" },
+        { text: "Running a business", streamHint: "Commerce" },
+        { text: "Conducting scientific research", streamHint: "Science" },
+        { text: "Creating art or media", streamHint: "Arts/Humanities" }
+      ]
+    },
+    {
+      id: 3,
+      question: "If you had to choose, you'd prefer:",
+      options: [
+        { text: "Lab work and experimentation", streamHint: "Science" },
+        { text: "Programming and development", streamHint: "Technology" },
+        { text: "Counseling and social work", streamHint: "Biology/Health" },
+        { text: "Accounting and finance", streamHint: "Commerce" },
+        { text: "Teaching or communication", streamHint: "Arts/Humanities" }
+      ]
+    }
+  ];
+
+  // Handle Phase 1 Answer
+  const handlePhase1Answer = (value) => {
+    const newAnswers = [...phase1Answers];
+    newAnswers[currentQuestion] = { questionId: phase1Questions[currentQuestion].id, selected: value };
+    setPhase1Answers(newAnswers);
+  };
+
+  // Handle Phase 1 Next
+  const handlePhase1Next = async () => {
+    if (currentQuestion < phase1Questions.length - 1) {
+      setCurrentQuestion(currentQuestion + 1);
+    } else {
+      // Submit Phase 1
+      setIsLoading(true);
       try {
-        const response = await axios.get(`${BACKENDURL}/api/questions/bank`, {
-          headers: { 'Content-Type': 'application/json' },
-          timeout: 5000
-        });
-        
-        if (response.data && response.data.questions && response.data.questions.length > 0) {
-          console.log('Loaded questions from backend:', response.data.questions.length);
-          setQuestions(response.data.questions);
+        const response = await axios.post(
+          `${BACKENDURL}/api/ai/aptitude/phase1`,
+          { answers: phase1Answers },
+          { withCredentials: true }
+        );
+
+        if (response.data.success) {
+          const conf = response.data.confidence || 0;
+          setPhase1Confidence(conf);
+          setInterestProfile(response.data.interestProfile);
+
+          if (conf >= CONFIDENCE_THRESHOLD) {
+            // Confidence is sufficient, move to phase 2
+            setCurrentPhase('phase2');
+            setCurrentQuestion(0);
+            setPhase2Answers([]);
+            setFollowupRound(0);
+            toast.success(`Great! High confidence (${Math.round(conf * 100)}%). Moving to next phase...`);
+          } else {
+            // Confidence is low, ask followup questions
+            setCurrentPhase('phase1-followup');
+            setCurrentQuestion(0);
+            setFollowupRound(1);
+            toast(`📊 Need more insights (${Math.round(conf * 100)}% confidence). Let's ask some followup questions...`);
+          }
         } else {
-          throw new Error('No questions from backend');
+          toast.error('Failed to process Phase 1');
         }
       } catch (error) {
-        console.log('Using mock question bank:', error.message);
-        // Mock data for demonstration
-        const mockQuestions = getMockQuestions();
-        setQuestions(mockQuestions);
+        console.error('Phase 1 error:', error);
+        toast.error('Error processing answers');
+      } finally {
+        setIsLoading(false);
       }
-    };
-
-    // Load questions when entering a question phase
-    if (currentPhase && currentPhase !== 'welcome' && currentPhase !== 'results') {
-      setQuestions([]); // Reset questions while loading
-      fetchQuestions();
     }
-  }, [currentPhase]);
-
-  /* ========== HANDLERS ========== */
-
-  const handleAnswer = (option) => {
-    const updatedAnswers = [...answers];
-    updatedAnswers[currentQuestionIndex] = option;
-    setAnswers(updatedAnswers);
   };
 
-  const handleNextQuestion = () => {
-    if (currentQuestionIndex < questions.length - 1) {
-      setCurrentQuestionIndex(currentQuestionIndex + 1);
+  // Handle Phase 1 Followup Answer
+  const handlePhase1FollowupAnswer = (value) => {
+    const newAnswers = [...phase1Answers];
+    newAnswers.push({ questionId: phase1FollowupQuestions[currentQuestion].id, selected: value });
+    setPhase1Answers(newAnswers);
+  };
+
+  // Handle Phase 1 Followup Next
+  const handlePhase1FollowupNext = async () => {
+    if (currentQuestion < phase1FollowupQuestions.length - 1) {
+      setCurrentQuestion(currentQuestion + 1);
     } else {
-      handlePhaseComplete();
-    }
-  };
+      // Resubmit Phase 1 with followup answers
+      setIsLoading(true);
+      try {
+        const response = await axios.post(
+          `${BACKENDURL}/api/ai/aptitude/phase1`,
+          { answers: phase1Answers },
+          { withCredentials: true }
+        );
 
-  const handlePreviousQuestion = () => {
-    if (currentQuestionIndex > 0) {
-      setCurrentQuestionIndex(currentQuestionIndex - 1);
-    }
-  };
+        if (response.data.success) {
+          const conf = response.data.confidence || 0;
+          setPhase1Confidence(conf);
+          setInterestProfile(response.data.interestProfile);
 
-  const handlePhaseComplete = async () => {
-    setLoading(true);
-    
-    try {
-      // Validate flow is set
-      if (!flow) {
-        toast.error('Flow not properly initialized');
-        setLoading(false);
-        return;
-      }
-
-      // Calculate phase scores
-      const phaseScores = calculateFieldScores(answers, questions);
-      const topFields = getTopFields(phaseScores, 2);
-
-      // Create updated phase results (for aggregation before state updates)
-      const updatedPhaseResults = {
-        ...allPhaseResults,
-        [currentPhase]: {
-          scores: phaseScores,
-          answers: answers,
-          topFields: topFields
+          if (conf >= CONFIDENCE_THRESHOLD) {
+            setCurrentPhase('phase2');
+            setCurrentQuestion(0);
+            setPhase2Answers([]);
+            setFollowupRound(0);
+            toast.success(`Confidence improved to ${Math.round(conf * 100)}%. Moving to next phase...`);
+          } else {
+            // Still low confidence, show message but allow proceeding
+            toast(`⚠️ Current confidence: ${Math.round(conf * 100)}%. Proceeding with best match...`);
+            setCurrentPhase('phase2');
+            setCurrentQuestion(0);
+            setPhase2Answers([]);
+            setFollowupRound(0);
+          }
         }
-      };
-
-      // Store phase results
-      setAllPhaseResults(updatedPhaseResults);
-
-      // Determine next phase
-      const phaseSequence = PHASES[flow];
-      if (!phaseSequence) {
-        toast.error('Invalid phase sequence for flow: ' + flow);
-        setLoading(false);
-        return;
+      } catch (error) {
+        console.error('Phase 1 followup error:', error);
+        toast.error('Error processing followup answers');
+      } finally {
+        setIsLoading(false);
       }
-      const phaseIndex = phaseSequence.indexOf(currentPhase);
-      
-      if (phaseIndex === -1) {
-        toast.error('Current phase not found in sequence');
-        setLoading(false);
-        return;
-      }
-      
-      if (phaseIndex < phaseSequence.length - 1) {
-        // Move to next phase
-        const nextPhase = phaseSequence[phaseIndex + 1];
-        setCurrentPhase(nextPhase);
-        setCurrentQuestionIndex(0);
-        setAnswers([]);
-      } else {
-        // All phases complete - calculate final results
-        // Aggregate scores from all phases
-        const aggregatedScores = aggregatePhaseScores(updatedPhaseResults, phaseScores);
-        await calculateFinalResults(aggregatedScores, topFields);
-      }
-    } catch (error) {
-      console.error('Error processing phase:', error);
-      toast.error('Error processing your answers');
-    } finally {
-      setLoading(false);
     }
   };
 
-  const calculateFinalResults = async (finalScores, topFields) => {
+  // Handle Phase 2 Followup Answer
+  const handlePhase2FollowupAnswer = (option) => {
+    const newAnswers = [...phase2Answers];
+    newAnswers.push({
+      questionId: phase2FollowupQuestions[currentQuestion].id,
+      selected: option.text,
+      streamHint: option.streamHint
+    });
+    setPhase2Answers(newAnswers);
+  };
+
+  // Handle Phase 2 Followup Next
+  const handlePhase2FollowupNext = async () => {
+    if (currentQuestion < phase2FollowupQuestions.length - 1) {
+      setCurrentQuestion(currentQuestion + 1);
+    } else {
+      // Resubmit Phase 2 with followup answers
+      setIsLoading(true);
+      try {
+        const response = await axios.post(
+          `${BACKENDURL}/api/ai/aptitude/phase2`,
+          { interestProfile, answers: phase2Answers },
+          { withCredentials: true }
+        );
+
+        if (response.data.success) {
+          const conf = response.data.confidence || 0;
+          setPhase2Confidence(conf);
+          setIdentifiedStream(response.data.identifiedStream);
+          setConfidence(conf);
+          setCurrentPhase('phase3');
+          setCurrentQuestion(0);
+          setFollowupRound(0);
+          toast.success(`Analysis refined to ${Math.round(conf * 100)}% confidence. Preparing results...`);
+        }
+      } catch (error) {
+        console.error('Phase 2 followup error:', error);
+        toast.error('Error processing followup answers');
+      } finally {
+        setIsLoading(false);
+      }
+    }
+  };
+
+  // Handle Phase 2 Answer - Properly structure the data
+  const handlePhase2Answer = (option) => {
+    const newAnswers = [...phase2Answers];
+    newAnswers[currentQuestion] = {
+      questionId: phase2Questions[currentQuestion].id,
+      selected: option.text,
+      streamHint: option.streamHint
+    };
+    setPhase2Answers(newAnswers);
+  };
+  const handlePhase2Next = async () => {
+    if (currentQuestion < phase2Questions.length - 1) {
+      setCurrentQuestion(currentQuestion + 1);
+    } else {
+      // Submit Phase 2
+      setIsLoading(true);
+      try {
+        const response = await axios.post(
+          `${BACKENDURL}/api/ai/aptitude/phase2`,
+          { interestProfile, answers: phase2Answers },
+          { withCredentials: true }
+        );
+
+        if (response.data.success) {
+          const conf = response.data.confidence || 0;
+          setPhase2Confidence(conf);
+          setIdentifiedStream(response.data.identifiedStream);
+          setConfidence(conf);
+
+          if (conf >= CONFIDENCE_THRESHOLD) {
+            // Confidence is sufficient, move to final submission
+            setCurrentPhase('phase3');
+            setCurrentQuestion(0);
+            setFollowupRound(0);
+            toast.success(`Excellent! High confidence (${Math.round(conf * 100)}%). Preparing results...`);
+          } else {
+            // Confidence is low, ask followup questions
+            setCurrentPhase('phase2-followup');
+            setCurrentQuestion(0);
+            setFollowupRound(1);
+            toast(`📊 Need better clarity (${Math.round(conf * 100)}% confidence). Let's refine the analysis...`);
+          }
+        } else {
+          toast.error('Failed to process Phase 2');
+        }
+      } catch (error) {
+        console.error('Phase 2 error:', error);
+        toast.error('Error processing answers');
+      } finally {
+        setIsLoading(false);
+      }
+    }
+  };
+
+  // Handle Final Submission
+  const handleFinalSubmit = async () => {
+    setIsLoading(true);
     try {
-      // Get top field
-      const topField = topFields.results[0];
-      
-      if (!topField) {
-        toast.error('Unable to determine career path');
-        return;
-      }
-
-      setSelectedField(topField.field);
-      setConfidence(topFields.confidence);
-      setFieldScores(finalScores);
-
-      // Generate insights
-      const generatedInsights = generateInsights(
-        topField.field,
-        finalScores,
-        answers,
-        questions
+      const response = await axios.post(
+        `${BACKENDURL}/api/ai/aptitude/phase3/submit`,
+        { interestProfile, stream: identifiedStream, confidence },
+        { withCredentials: true }
       );
-      setInsights(generatedInsights);
 
-      // Save results to backend
-      if (userData?.id) {
-        await axios.post(`${BACKENDURL}/api/aptitude/results`, {
-          userId: userData.id,
-          flow,
-          selectedField: topField.field,
-          confidence: topFields.confidence,
-          scores: finalScores,
-          insights: generatedInsights
+      if (response.data.success) {
+        setResultId(response.data.resultId);
+        // Navigate to AptitudeResults page with result data
+        navigate('/aptitude-results', {
+          state: {
+            result: {
+              stream: response.data.stream || identifiedStream,
+              confidence: response.data.confidence || Math.round(confidence * 100),
+              interests: response.data.interests || interestProfile,
+              recommendedCourses: response.data.recommendedCourses || [],
+              reasoning: response.data.reasoning || ''
+            },
+            resultId: response.data.resultId
+          }
         });
+        toast.success('Aptitude test completed successfully!');
+      } else {
+        toast.error(response.data.message || 'Failed to save results');
       }
-
-      // Show result phase
-      setTimeout(() => {
-        setCurrentPhase('results');
-      }, PHASE_DELAY);
     } catch (error) {
-      console.error('Error calculating final results:', error);
-      toast.error('Error generating results');
+      console.error('Final submission error:', error);
+      toast.error(error.response?.data?.message || 'Error saving results');
+    } finally {
+      setIsLoading(false);
     }
   };
 
-  /* ========== RENDER FUNCTIONS ========== */
+  // Handle Start Test
+  const handleStartTest = () => {
+    setCurrentPhase('phase1');
+    setCurrentQuestion(0);
+    setPhase1Answers([]);
+  };
 
+  // Handle View History
+  const handleViewHistory = async () => {
+    setIsLoading(true);
+    try {
+      const response = await axios.get(
+        `${BACKENDURL}/api/ai/aptitude/history`,
+        { withCredentials: true }
+      );
+
+      if (response.data.success) {
+        setHistory(response.data.history);
+        setCurrentPhase('history');
+      }
+    } catch (error) {
+      console.error('History error:', error);
+      toast.error('Failed to load history');
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  // Handle Back
+  const handleBack = () => {
+    if (currentQuestion > 0) {
+      setCurrentQuestion(currentQuestion - 1);
+    } else {
+      setCurrentPhase('welcome');
+      setPhase1Answers([]);
+      setPhase2Answers([]);
+      setInterestProfile([]);
+      setIdentifiedStream('');
+      setConfidence(0);
+    }
+  };
+
+  // Welcome Screen
   if (currentPhase === 'welcome') {
-    return <WelcomePhase setFlow={setFlow} setPhase={setCurrentPhase} />;
-  }
-
-  if (currentPhase === 'profile_check' || currentPhase === 'phase1' || currentPhase === 'phase2' || currentPhase === 'phase3') {
     return (
-      <QuestionPhase
-        questions={questions}
-        currentIndex={currentQuestionIndex}
-        answers={answers}
-        currentPhase={currentPhase}
-        flow={flow}
-        onAnswer={handleAnswer}
-        onNext={handleNextQuestion}
-        onPrev={handlePreviousQuestion}
-        loading={loading}
-        isAnswered={answers[currentQuestionIndex] !== undefined}
-      />
-    );
-  }
-
-  if (currentPhase === 'results') {
-    return (
-      <ResultsPhase
-        selectedField={selectedField}
-        confidence={confidence}
-        insights={insights}
-        fieldMetadata={CAREER_FIELDS_METADATA[selectedField]}
-        onNavigate={navigate}
-      />
-    );
-  }
-
-  return null;
-};
-
-/* ========== SUB-COMPONENTS ========== */
-
-/**
- * Welcome / Flow Selection Phase
- */
-function WelcomePhase({ setFlow, setPhase }) {
-  return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-50 to-slate-100 pt-32 pb-16">
-      <motion.div
-        initial={{ opacity: 0, y: -20 }}
-        animate={{ opacity: 1, y: 0 }}
-        className="max-w-3xl mx-auto px-4"
-      >
-        <div className="text-center mb-12">
-          <div className="mb-4 text-6xl">🎯</div>
-          <h1 className="text-4xl font-bold mb-3 text-gray-900">
-            AI-Powered Career Guidance System
-          </h1>
-          <p className="text-lg text-gray-600 max-w-2xl mx-auto">
-            Discover your ideal career path through intelligent aptitude assessment, 
-            scientific analysis, and personalized recommendations.
-          </p>
-        </div>
-
-        <div className="grid md:grid-cols-2 gap-6">
-          {/* After 10th */}
-          <motion.button
-            whileHover={{ scale: 1.02 }}
-            onClick={() => {
-              setFlow(FLOW.AFTER_10);
-              setPhase('phase1');
-            }}
-            className="bg-white rounded-xl p-8 shadow-lg hover:shadow-xl transition text-left border-2 border-purple-200"
+      <div className="min-h-screen bg-gradient-to-br from-slate-50 to-slate-100 pt-20 pb-10">
+        <div className="max-w-2xl mx-auto">
+          <motion.div
+            initial={{ opacity: 0, y: -20 }}
+            animate={{ opacity: 1, y: 0 }}
+            className="text-center mb-10"
           >
-            <div className="text-5xl mb-3">📚</div>
-            <h2 className="text-2xl font-bold text-gray-900 mb-2">
-              After 10th Standard
-            </h2>
-            <p className="text-gray-600 mb-4">
-              3-Phase System to identify your ideal field, course group, and specific course
-            </p>
-            <div className="space-y-2 text-sm">
-              <div className="flex items-center text-purple-700">
-                <span className="mr-2">✓</span> Field Identification
-              </div>
-              <div className="flex items-center text-purple-700">
-                <span className="mr-2">✓</span> Course Group Selection
-              </div>
-              <div className="flex items-center text-purple-700">
-                <span className="mr-2">✓</span> Specific Course Recommendation
-              </div>
+            <div className="flex items-center justify-center gap-3 mb-3">
+              <FaRobot className="text-4xl text-purple-600" />
+              <h1 className="text-3xl font-bold bg-gradient-to-r from-purple-600 to-pink-600 bg-clip-text text-transparent">
+                Aptitude Test
+              </h1>
             </div>
-          </motion.button>
+            <p className="text-gray-600 text-lg">Discover your ideal career path through a scientific analysis of your interests</p>
+          </motion.div>
 
-          {/* After 12th */}
-          <motion.button
-            whileHover={{ scale: 1.02 }}
-            onClick={() => {
-              setFlow(FLOW.AFTER_12);
-              setPhase('profile_check');
-            }}
-            className="bg-white rounded-xl p-8 shadow-lg hover:shadow-xl transition text-left border-2 border-pink-200"
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            transition={{ delay: 0.2 }}
+            className="space-y-4"
           >
-            <div className="text-5xl mb-3">🎓</div>
-            <h2 className="text-2xl font-bold text-gray-900 mb-2">
-              After 12th Standard
-            </h2>
-            <p className="text-gray-600 mb-4">
-              Stream-aware guidance with advanced specialization options
-            </p>
-            <div className="space-y-2 text-sm">
-              <div className="flex items-center text-pink-700">
-                <span className="mr-2">✓</span> Stream & Subject Analysis
-              </div>
-              <div className="flex items-center text-pink-700">
-                <span className="mr-2">✓</span> Department Selection
-              </div>
-              <div className="flex items-center text-pink-700">
-                <span className="mr-2">✓</span> Specialization Mapping
-              </div>
+            {/* Test Info Cards */}
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-8">
+              {[
+                { phase: "1", title: "Interest Analysis", time: "5 mins" },
+                { phase: "2", title: "Stream Identification", time: "3 mins" },
+                { phase: "3", title: "Course Recommendations", time: "2 mins" }
+              ].map((item, idx) => (
+                <motion.div
+                  key={idx}
+                  whileHover={{ scale: 1.02 }}
+                  className="bg-white rounded-lg p-4 shadow-md text-center"
+                >
+                  <div className="text-2xl font-bold text-purple-600 mb-2">{item.phase}</div>
+                  <div className="font-semibold mb-1">{item.title}</div>
+                  <div className="text-sm text-gray-500">{item.time}</div>
+                </motion.div>
+              ))}
             </div>
-          </motion.button>
-        </div>
 
-        <div className="mt-12 bg-blue-50 border-l-4 border-blue-500 p-6 rounded">
-          <div className="flex">
-            <FaLightbulb className="text-blue-600 text-xl mr-3 mt-1 flex-shrink-0" />
-            <div>
-              <h3 className="font-semibold text-blue-900 mb-2">How this works:</h3>
-              <p className="text-blue-800 text-sm leading-relaxed">
-                This is NOT a simple quiz. Our AI system analyzes your aptitude, interests, 
-                and personality traits using a scientific formula to generate explainable, 
-                confidence-backed recommendations. Each phase builds deeper understanding of 
-                your ideal career path.
+            {/* Action Buttons */}
+            <div className="space-y-3">
+              <button
+                onClick={handleStartTest}
+                disabled={isLoading}
+                className="w-full bg-gradient-to-r from-purple-600 to-pink-600 text-white py-3 rounded-lg font-semibold hover:shadow-lg transition disabled:opacity-50"
+              >
+                Start Aptitude Test
+              </button>
+
+              <button
+                onClick={handleViewHistory}
+                disabled={isLoading}
+                className="w-full flex items-center justify-center gap-2 bg-white border-2 border-purple-600 text-purple-600 py-3 rounded-lg font-semibold hover:bg-purple-50 transition disabled:opacity-50"
+              >
+                <FaHistory /> View Your History
+              </button>
+            </div>
+
+            {/* Info Box */}
+            <div className="bg-purple-50 border border-purple-200 rounded-lg p-4 mt-6">
+              <p className="text-sm text-purple-900">
+                This test is designed to help you understand your strengths, interests, and ideal career path based on scientifically-backed aptitude analysis.
               </p>
             </div>
-          </div>
-        </div>
-      </motion.div>
-    </div>
-  );
-}
-
-/**
- * Question Display Phase
- */
-function QuestionPhase({
-  questions,
-  currentIndex,
-  answers,
-  currentPhase,
-  flow,
-  onAnswer,
-  onNext,
-  onPrev,
-  loading,
-  isAnswered
-}) {
-  if (!questions || questions.length === 0) {
-    return (
-      <div className="min-h-screen flex items-center justify-center">
-        <div className="text-center">
-          <FaSpinner className="text-4xl animate-spin text-purple-600 mx-auto mb-4" />
-          <p className="text-gray-600">Loading questions...</p>
+          </motion.div>
         </div>
       </div>
     );
   }
 
-  const question = questions[currentIndex];
-  const progress = ((currentIndex + 1) / questions.length) * 100;
+  // Phase 1
+  if (currentPhase === 'phase1') {
+    const q = phase1Questions[currentQuestion];
+    const answered = phase1Answers[currentQuestion];
 
-  const phaseInfo = {
-    phase1: {
-      title: 'Phase 1: Field Identification',
-      description: 'Let\'s identify the career field that best matches your interests and aptitude',
-      color: 'from-purple-600 to-purple-700'
-    },
-    phase2: {
-      title: 'Phase 2: Specialization',
-      description: 'Narrow down to specific career specializations',
-      color: 'from-pink-600 to-pink-700'
-    },
-    phase3: {
-      title: 'Phase 3: Final Recommendation',
-      description: 'Refine your profile for personalized course recommendations',
-      color: 'from-blue-600 to-blue-700'
-    },
-    profile_check: {
-      title: 'Stream & Profile Verification',
-      description: 'Tell us about your academic background',
-      color: 'from-orange-600 to-orange-700'
-    }
-  };
-
-  const info = phaseInfo[currentPhase] || phaseInfo.phase1;
-
-  return (
-    <div className={`min-h-screen bg-gradient-to-br ${info.color} pt-24 pb-16`}>
-      <div className="max-w-2xl mx-auto px-4">
-        {/* Progress Bar */}
-        <div className="mb-8">
-          <div className="flex justify-between items-center mb-2">
-            <h2 className="text-white font-semibold">{info.title}</h2>
-            <span className="text-white text-sm">
-              {currentIndex + 1} of {questions.length}
-            </span>
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-slate-50 to-slate-100 pt-20 pb-10">
+        <div className="max-w-2xl mx-auto">
+          {/* Progress Bar */}
+          <div className="mb-6">
+            <div className="flex justify-between text-sm font-semibold text-gray-600 mb-2">
+              <span>Phase 1 - Interest Analysis</span>
+              <span>{currentQuestion + 1} / {phase1Questions.length}</span>
+            </div>
+            <div className="w-full h-2 bg-gray-300 rounded-full overflow-hidden">
+              <motion.div
+                className="h-full bg-gradient-to-r from-purple-600 to-pink-600"
+                initial={{ width: 0 }}
+                animate={{ width: `${((currentQuestion + 1) / phase1Questions.length) * 100}%` }}
+              />
+            </div>
           </div>
-          <div className="w-full bg-white bg-opacity-20 rounded-full h-2">
-            <motion.div
-              initial={{ width: 0 }}
-              animate={{ width: `${progress}%` }}
-              className="bg-white rounded-full h-2"
-              transition={{ duration: 0.5 }}
-            />
-          </div>
-        </div>
 
-        {/* Question Card */}
-        <AnimatePresence mode="wait">
+          {/* Question Card */}
           <motion.div
-            key={currentIndex}
+            key={currentQuestion}
             initial={{ opacity: 0, x: 20 }}
             animate={{ opacity: 1, x: 0 }}
-            exit={{ opacity: 0, x: -20 }}
-            className="bg-white rounded-xl shadow-2xl p-8 mb-6"
+            className="bg-white rounded-lg shadow-lg p-6 mb-4"
           >
-            <div className="mb-2 text-sm font-semibold text-gray-500 uppercase tracking-wide">
-              {question.type ? `${question.type} Question` : 'Question'}
-            </div>
-            
-            <h3 className="text-2xl font-bold text-gray-900 mb-6">
-              {question.question}
-            </h3>
+            <h2 className="text-xl font-semibold mb-6 text-gray-800">{q.question}</h2>
 
-            {/* Options */}
-            <div className="space-y-3">
-              {question.options && question.options.map((option, index) => (
+            <div className="space-y-3 mb-6">
+              {q.options.map((option, idx) => (
                 <motion.button
-                  key={index}
-                  whileHover={{ scale: 1.01 }}
-                  whileTap={{ scale: 0.99 }}
-                  onClick={() => onAnswer(option)}
-                  className={`w-full text-left p-4 rounded-lg border-2 transition font-medium ${
-                    answers[currentIndex] === option
+                  key={idx}
+                  onClick={() => handlePhase1Answer(option.value)}
+                  whileHover={{ scale: 1.02 }}
+                  className={`w-full p-4 rounded-lg border-2 transition text-left font-medium ${
+                    answered?.selected === option.value
                       ? 'border-purple-600 bg-purple-50 text-purple-900'
                       : 'border-gray-200 bg-white text-gray-800 hover:border-purple-300'
                   }`}
                 >
-                  <div className="flex items-center">
-                    <div
-                      className={`w-5 h-5 rounded-full border-2 mr-3 flex-shrink-0 ${
-                        answers[currentIndex] === option
-                          ? 'border-purple-600 bg-purple-600'
-                          : 'border-gray-300 bg-white'
-                      }`}
-                    >
-                      {answers[currentIndex] === option && (
-                        <FaCheck className="text-white text-xs m-auto" />
-                      )}
-                    </div>
-                    {option.text || option}
-                  </div>
+                  {option.text}
                 </motion.button>
               ))}
             </div>
           </motion.div>
-        </AnimatePresence>
 
-        {/* Navigation */}
-        <div className="flex justify-between gap-4">
-          <motion.button
-            whileHover={{ scale: 1.05 }}
-            onClick={onPrev}
-            disabled={currentIndex === 0}
-            className="flex items-center gap-2 px-6 py-3 bg-white bg-opacity-20 text-white rounded-lg font-semibold hover:bg-opacity-30 transition disabled:opacity-50"
-          >
-            <FaArrowLeft /> Previous
-          </motion.button>
+          {/* Navigation */}
+          <div className="flex gap-3 justify-between">
+            <button
+              onClick={handleBack}
+              className="flex items-center gap-2 px-6 py-2 bg-white border-2 border-gray-300 rounded-lg hover:bg-gray-50 transition"
+            >
+              <FaArrowLeft /> Back
+            </button>
 
-          <motion.button
-            whileHover={{ scale: 1.05 }}
-            onClick={onNext}
-            disabled={!isAnswered || loading}
-            className="flex items-center gap-2 px-6 py-3 bg-white text-purple-700 rounded-lg font-semibold hover:bg-gray-100 transition disabled:opacity-50"
-          >
-            {loading ? (
-              <>
-                <FaSpinner className="animate-spin" /> Analyzing...
-              </>
-            ) : currentIndex === questions.length - 1 ? (
-              <>
-                <FaTrophy /> Complete Phase
-              </>
-            ) : (
-              <>
-                Next <FaArrowRight />
-              </>
-            )}
-          </motion.button>
+            <button
+              onClick={handlePhase1Next}
+              disabled={!answered || isLoading}
+              className="flex items-center gap-2 px-6 py-2 bg-gradient-to-r from-purple-600 to-pink-600 text-white rounded-lg hover:shadow-lg transition disabled:opacity-50"
+            >
+              {currentQuestion === phase1Questions.length - 1 ? 'Continue to Phase 2' : 'Next'} <FaArrowRight />
+            </button>
+          </div>
         </div>
-      </div>
-    </div>
-  );
-}
-
-/**
- * Results Display Phase
- */
-function ResultsPhase({
-  selectedField,
-  confidence,
-  insights,
-  fieldMetadata,
-  onNavigate
-}) {
-  if (!insights || !fieldMetadata) {
-    return (
-      <div className="min-h-screen flex items-center justify-center">
-        <FaSpinner className="text-4xl animate-spin text-purple-600" />
       </div>
     );
   }
 
-  return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-50 to-slate-100 pt-24 pb-16">
-      <div className="max-w-4xl mx-auto px-4">
-        {/* Primary Recommendation */}
-        <motion.div
-          initial={{ scale: 0.95, opacity: 0 }}
-          animate={{ scale: 1, opacity: 1 }}
-          className="bg-gradient-to-br from-purple-600 to-pink-600 rounded-xl shadow-2xl p-8 mb-8 text-white"
-        >
-          <div className="flex items-start justify-between mb-6">
-            <div>
-              <div className="text-5xl mb-4">{fieldMetadata.icon}</div>
-              <h2 className="text-4xl font-bold mb-2">Your Recommended Path</h2>
-              <p className="text-xl text-purple-100">{fieldMetadata.name}</p>
-            </div>
-            <FaTrophy className="text-5xl opacity-20" />
-          </div>
+  // Phase 2
+  if (currentPhase === 'phase2') {
+    const q = phase2Questions[currentQuestion];
+    const answered = phase2Answers[currentQuestion];
 
-          {/* Confidence Meter */}
-          <div className="bg-white bg-opacity-10 rounded-lg p-6 backdrop-blur">
-            <div className="flex justify-between items-center mb-2">
-              <span className="font-semibold">Assessment Confidence</span>
-              <span className="text-2xl font-bold">{Math.round(confidence * 100)}%</span>
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-slate-50 to-slate-100 pt-20 pb-10">
+        <div className="max-w-2xl mx-auto">
+          {/* Progress Bar */}
+          <div className="mb-6">
+            <div className="flex justify-between text-sm font-semibold text-gray-600 mb-2">
+              <span>Phase 2 - Stream Identification</span>
+              <span>{currentQuestion + 1} / {phase2Questions.length}</span>
             </div>
-            <div className="w-full bg-white bg-opacity-20 rounded-full h-3">
+            <div className="w-full h-2 bg-gray-300 rounded-full overflow-hidden">
               <motion.div
+                className="h-full bg-gradient-to-r from-purple-600 to-pink-600"
                 initial={{ width: 0 }}
-                animate={{ width: `${confidence * 100}%` }}
-                transition={{ duration: 1, delay: 0.3 }}
-                className="h-full bg-white rounded-full"
+                animate={{ width: `${((currentQuestion + 1) / phase2Questions.length) * 100}%` }}
               />
             </div>
-            <p className="text-sm text-purple-100 mt-2">
-              Based on your comprehensive assessment across multiple dimensions
-            </p>
-          </div>
-        </motion.div>
-
-        {/* Why This Suits You */}
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.2 }}
-          className="bg-white rounded-xl shadow-lg p-8 mb-8"
-        >
-          <h3 className="text-2xl font-bold text-gray-900 mb-4 flex items-center">
-            <FaLightbulb className="text-yellow-500 mr-3" />
-            Why This Suits You
-          </h3>
-          <p className="text-gray-700 text-lg leading-relaxed mb-6">
-            {insights.primaryReason}
-          </p>
-
-          {/* Key Strengths */}
-          <div className="grid md:grid-cols-3 gap-4">
-            {insights.strengths && insights.strengths.map((strength, idx) => (
-              <motion.div
-                key={idx}
-                initial={{ opacity: 0, y: 10 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: 0.3 + idx * 0.1 }}
-                className="bg-purple-50 rounded-lg p-4"
-              >
-                <div className="text-2xl mb-2">💪</div>
-                <p className="font-semibold text-purple-900">{strength}</p>
-              </motion.div>
-            ))}
-          </div>
-        </motion.div>
-
-        {/* Score Breakdown */}
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.3 }}
-          className="bg-white rounded-xl shadow-lg p-8 mb-8"
-        >
-          <h3 className="text-2xl font-bold text-gray-900 mb-6 flex items-center">
-            <FaChartLine className="text-blue-600 mr-3" />
-            Assessment Breakdown
-          </h3>
-
-          <div className="grid md:grid-cols-3 gap-6">
-            <ScoreCard
-              label="Interest Alignment"
-              score={insights.scoreBreakdown.interest}
-              color="from-blue-500 to-blue-600"
-            />
-            <ScoreCard
-              label="Aptitude Match"
-              score={insights.scoreBreakdown.aptitude}
-              color="from-green-500 to-green-600"
-            />
-            <ScoreCard
-              label="Personality Fit"
-              score={insights.scoreBreakdown.personality}
-              color="from-orange-500 to-orange-600"
-            />
           </div>
 
-          <div className="mt-6 p-4 bg-gradient-to-r from-purple-50 to-pink-50 rounded-lg border border-purple-200">
-            <div className="flex items-center justify-between">
-              <span className="font-semibold text-gray-900">Overall Score</span>
-              <span className="text-3xl font-bold text-purple-600">
-                {insights.scoreBreakdown.final}
-              </span>
+          {/* Question Card */}
+          <motion.div
+            key={currentQuestion}
+            initial={{ opacity: 0, x: 20 }}
+            animate={{ opacity: 1, x: 0 }}
+            className="bg-white rounded-lg shadow-lg p-6 mb-4"
+          >
+            <h2 className="text-xl font-semibold mb-6 text-gray-800">{q.question}</h2>
+
+            <div className="space-y-3 mb-6">
+              {q.options.map((option, idx) => (
+                <motion.button
+                  key={idx}
+                  onClick={() => handlePhase2Answer(option)}
+                  whileHover={{ scale: 1.02 }}
+                  className={`w-full p-4 rounded-lg border-2 transition text-left font-medium ${
+                    answered?.selected === option.text
+                      ? 'border-purple-600 bg-purple-50 text-purple-900'
+                      : 'border-gray-200 bg-white text-gray-800 hover:border-purple-300'
+                  }`}
+                >
+                  {option.text}
+                </motion.button>
+              ))}
             </div>
+          </motion.div>
+
+          {/* Navigation */}
+          <div className="flex gap-3 justify-between">
+            <button
+              onClick={handleBack}
+              className="flex items-center gap-2 px-6 py-2 bg-white border-2 border-gray-300 rounded-lg hover:bg-gray-50 transition"
+            >
+              <FaArrowLeft /> Back
+            </button>
+
+            <button
+              onClick={handlePhase2Next}
+              disabled={!answered || isLoading}
+              className="flex items-center gap-2 px-6 py-2 bg-gradient-to-r from-purple-600 to-pink-600 text-white rounded-lg hover:shadow-lg transition disabled:opacity-50"
+            >
+              {currentQuestion === phase2Questions.length - 1 ? 'See Results' : 'Next'} <FaArrowRight />
+            </button>
           </div>
-        </motion.div>
-
-        {/* Recommended Courses */}
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.4 }}
-          className="bg-white rounded-xl shadow-lg p-8 mb-8"
-        >
-          <h3 className="text-2xl font-bold text-gray-900 mb-6 flex items-center">
-            <FaBook className="text-pink-600 mr-3" />
-            Recommended Courses & Specializations
-          </h3>
-
-          <div className="grid md:grid-cols-2 gap-4">
-            {insights.recommendedCourses && insights.recommendedCourses.map((course, idx) => (
-              <motion.div
-                key={idx}
-                initial={{ opacity: 0, x: -10 }}
-                animate={{ opacity: 1, x: 0 }}
-                transition={{ delay: 0.5 + idx * 0.05 }}
-                className="flex items-start p-4 bg-gradient-to-r from-pink-50 to-purple-50 rounded-lg border border-pink-200"
-              >
-                <FaBullseye className="text-pink-600 text-xl mr-3 mt-1 flex-shrink-0" />
-                <span className="font-semibold text-gray-900">{course}</span>
-              </motion.div>
-            ))}
-          </div>
-        </motion.div>
-
-        {/* Alternative Recommendations */}
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.5 }}
-          className="bg-blue-50 border-l-4 border-blue-500 rounded-xl p-8 mb-8"
-        >
-          <h3 className="text-xl font-bold text-blue-900 mb-4">
-            💡 Important Note
-          </h3>
-          <p className="text-blue-800 leading-relaxed">
-            This recommendation is based on your assessment results and represents the strongest 
-            match from our analysis. However, your career is YOUR choice. We encourage you to explore, 
-            interact with professionals in these fields, and make an informed decision that aligns 
-            with your personal values and goals.
-          </p>
-        </motion.div>
-
-        {/* Next Steps */}
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.6 }}
-          className="grid md:grid-cols-2 gap-6"
-        >
-          <button
-            onClick={() => onNavigate('/colleges')}
-            className="bg-white border-2 border-purple-600 text-purple-600 px-8 py-4 rounded-lg font-bold hover:bg-purple-50 transition"
-          >
-            🎓 Explore Colleges
-          </button>
-          <button
-            onClick={() => onNavigate('/dashboard')}
-            className="bg-gradient-to-r from-purple-600 to-pink-600 text-white px-8 py-4 rounded-lg font-bold hover:shadow-lg transition"
-          >
-            📊 View Dashboard
-          </button>
-        </motion.div>
-      </div>
-    </div>
-  );
-}
-
-/**
- * Score Card Component
- */
-function ScoreCard({ label, score, color }) {
-  return (
-    <div className="text-center">
-      <div className={`w-32 h-32 mx-auto rounded-full bg-gradient-to-br ${color} p-1 mb-4`}>
-        <div className="w-full h-full rounded-full bg-white flex items-center justify-center">
-          <span className="text-4xl font-bold text-gray-900">{score}</span>
         </div>
       </div>
-      <p className="font-semibold text-gray-700">{label}</p>
-    </div>
-  );
-}
+    );
+  }
 
-/**
- * Mock Question Data (fallback)
- */
-function getMockQuestions() {
-  return [
-    {
-      id: 'q1',
-      type: 'interest',
-      category: 'interest',
-      question: 'Which activity excites you the most?',
-      weight: 3,
-      options: [
-        { text: 'Solving technical problems', weight: { engineering: 3, research: 2 } },
-        { text: 'Helping people and caring', weight: { medical: 3 } },
-        { text: 'Creating and designing', weight: { arts: 3 } },
-        { text: 'Leading teams', weight: { management: 3 } },
-        { text: 'Analyzing data', weight: { commerce: 3 } },
-        { text: 'Following laws & justice', weight: { law: 3 } }
-      ]
-    },
-    {
-      id: 'q2',
-      type: 'aptitude',
-      category: 'aptitude',
-      question: 'Which subject interests you most?',
-      weight: 4,
-      options: [
-        { text: 'Mathematics & Logic', weight: { engineering: 3, commerce: 2 } },
-        { text: 'Biology & Science', weight: { medical: 3, research: 2 } },
-        { text: 'Languages & Literature', weight: { arts: 3 } },
-        { text: 'Economics & Business', weight: { commerce: 3, management: 2 } },
-        { text: 'History & Philosophy', weight: { law: 2, arts: 2 } },
-        { text: 'Multiple Interests', weight: { management: 2, research: 1 } }
-      ]
-    },
-    {
-      id: 'q3',
-      type: 'personality',
-      category: 'personality',
-      question: 'How do you prefer to work?',
-      weight: 2,
-      options: [
-        { text: 'Work independently', weight: { research: 3, arts: 2 } },
-        { text: 'Collaborate in teams', weight: { management: 3, medical: 2 } },
-        { text: 'Lead others', weight: { management: 3, law: 2 } },
-        { text: 'Follow structured processes', weight: { engineering: 2, commerce: 2 } },
-        { text: 'Adapt quickly to changes', weight: { management: 2 } },
-        { text: 'Focus on precision', weight: { engineering: 3, medical: 2 } }
-      ]
-    }
-  ];
-}
+  // Phase 1 Followup
+  if (currentPhase === 'phase1-followup') {
+    const q = phase1FollowupQuestions[currentQuestion];
+
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-slate-50 to-slate-100 pt-20 pb-10">
+        <div className="max-w-2xl mx-auto">
+          {/* Progress Bar */}
+          <div className="mb-6">
+            <div className="flex justify-between text-sm font-semibold text-gray-600 mb-2">
+              <span>Phase 1 - Followup Questions (Building Confidence)</span>
+              <span>{currentQuestion + 1} / {phase1FollowupQuestions.length}</span>
+            </div>
+            <div className="w-full h-2 bg-gray-300 rounded-full overflow-hidden">
+              <motion.div
+                className="h-full bg-gradient-to-r from-purple-600 to-pink-600"
+                initial={{ width: 0 }}
+                animate={{ width: `${((currentQuestion + 1) / phase1FollowupQuestions.length) * 100}%` }}
+              />
+            </div>
+            <p className="text-xs text-purple-600 mt-2 font-semibold">
+              <FaLightbulb className="inline mr-1" /> We're gathering more insights to give you the most accurate results
+            </p>
+          </div>
+
+          {/* Question Card */}
+          <motion.div
+            key={currentQuestion}
+            initial={{ opacity: 0, x: 20 }}
+            animate={{ opacity: 1, x: 0 }}
+            className="bg-white rounded-lg shadow-lg p-6 mb-4"
+          >
+            <h2 className="text-xl font-semibold mb-6 text-gray-800">{q.question}</h2>
+
+            <div className="space-y-3 mb-6">
+              {q.options.map((option, idx) => (
+                <motion.button
+                  key={idx}
+                  onClick={() => handlePhase1FollowupAnswer(option.value)}
+                  whileHover={{ scale: 1.02 }}
+                  className={`w-full p-4 rounded-lg border-2 transition text-left font-medium ${
+                    phase1Answers.some(a => a.selected === option.value && a.questionId === q.id)
+                      ? 'border-purple-600 bg-purple-50 text-purple-900'
+                      : 'border-gray-200 bg-white text-gray-800 hover:border-purple-300'
+                  }`}
+                >
+                  {option.text}
+                </motion.button>
+              ))}
+            </div>
+          </motion.div>
+
+          {/* Navigation */}
+          <div className="flex gap-3 justify-between">
+            <button
+              onClick={handleBack}
+              className="flex items-center gap-2 px-6 py-2 bg-white border-2 border-gray-300 rounded-lg hover:bg-gray-50 transition"
+            >
+              <FaArrowLeft /> Back
+            </button>
+
+            <button
+              onClick={handlePhase1FollowupNext}
+              disabled={!phase1Answers.some(a => a.questionId === q.id) || isLoading}
+              className="flex items-center gap-2 px-6 py-2 bg-gradient-to-r from-purple-600 to-pink-600 text-white rounded-lg hover:shadow-lg transition disabled:opacity-50"
+            >
+              {currentQuestion === phase1FollowupQuestions.length - 1 ? 'Continue to Phase 2' : 'Next'} <FaArrowRight />
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // Phase 2 Followup
+  if (currentPhase === 'phase2-followup') {
+    const q = phase2FollowupQuestions[currentQuestion];
+
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-slate-50 to-slate-100 pt-20 pb-10">
+        <div className="max-w-2xl mx-auto">
+          {/* Progress Bar */}
+          <div className="mb-6">
+            <div className="flex justify-between text-sm font-semibold text-gray-600 mb-2">
+              <span>Phase 2 - Refinement Questions (Optimizing Analysis)</span>
+              <span>{currentQuestion + 1} / {phase2FollowupQuestions.length}</span>
+            </div>
+            <div className="w-full h-2 bg-gray-300 rounded-full overflow-hidden">
+              <motion.div
+                className="h-full bg-gradient-to-r from-purple-600 to-pink-600"
+                initial={{ width: 0 }}
+                animate={{ width: `${((currentQuestion + 1) / phase2FollowupQuestions.length) * 100}%` }}
+              />
+            </div>
+            <p className="text-xs text-purple-600 mt-2 font-semibold">
+              <FaLightbulb className="inline mr-1" /> These detailed questions help us narrow down the best stream for you
+            </p>
+          </div>
+
+          {/* Question Card */}
+          <motion.div
+            key={currentQuestion}
+            initial={{ opacity: 0, x: 20 }}
+            animate={{ opacity: 1, x: 0 }}
+            className="bg-white rounded-lg shadow-lg p-6 mb-4"
+          >
+            <h2 className="text-xl font-semibold mb-6 text-gray-800">{q.question}</h2>
+
+            <div className="space-y-3 mb-6">
+              {q.options.map((option, idx) => (
+                <motion.button
+                  key={idx}
+                  onClick={() => handlePhase2FollowupAnswer(option)}
+                  whileHover={{ scale: 1.02 }}
+                  className={`w-full p-4 rounded-lg border-2 transition text-left font-medium ${
+                    phase2Answers.some(a => a.selected === option.text && a.questionId === q.id)
+                      ? 'border-purple-600 bg-purple-50 text-purple-900'
+                      : 'border-gray-200 bg-white text-gray-800 hover:border-purple-300'
+                  }`}
+                >
+                  {option.text}
+                </motion.button>
+              ))}
+            </div>
+          </motion.div>
+
+          {/* Navigation */}
+          <div className="flex gap-3 justify-between">
+            <button
+              onClick={handleBack}
+              className="flex items-center gap-2 px-6 py-2 bg-white border-2 border-gray-300 rounded-lg hover:bg-gray-50 transition"
+            >
+              <FaArrowLeft /> Back
+            </button>
+
+            <button
+              onClick={handlePhase2FollowupNext}
+              disabled={!phase2Answers.some(a => a.questionId === q.id) || isLoading}
+              className="flex items-center gap-2 px-6 py-2 bg-gradient-to-r from-purple-600 to-pink-600 text-white rounded-lg hover:shadow-lg transition disabled:opacity-50"
+            >
+              {currentQuestion === phase2FollowupQuestions.length - 1 ? 'See Results' : 'Next'} <FaArrowRight />
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+  if (currentPhase === 'phase3') {
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-slate-50 to-slate-100 pt-20 pb-10">
+        <div className="max-w-2xl mx-auto">
+          <motion.div
+            initial={{ opacity: 0, scale: 0.95 }}
+            animate={{ opacity: 1, scale: 1 }}
+            className="bg-white rounded-lg shadow-lg p-6 mb-4"
+          >
+            <h2 className="text-2xl font-bold mb-4">Your Results</h2>
+
+            <div className="space-y-4">
+              <div>
+                <p className="text-sm font-semibold text-gray-600 mb-2">Identified Stream</p>
+                <p className="text-2xl font-bold text-purple-600">{identifiedStream}</p>
+              </div>
+
+              <div>
+                <p className="text-sm font-semibold text-gray-600 mb-2">Match Confidence</p>
+                <div className="w-full h-4 bg-gray-300 rounded-full overflow-hidden">
+                  <motion.div
+                    className="h-full bg-gradient-to-r from-purple-600 to-pink-600"
+                    initial={{ width: 0 }}
+                    animate={{ width: `${confidence * 100}%` }}
+                    transition={{ duration: 0.8 }}
+                  />
+                </div>
+                <p className="mt-2 font-semibold text-gray-800">{Math.round(confidence * 100)}%</p>
+              </div>
+
+              <div>
+                <p className="text-sm font-semibold text-gray-600 mb-2">Interest Profile</p>
+                <div className="flex flex-wrap gap-2">
+                  {interestProfile.map((trait, idx) => (
+                    <span key={idx} className="px-3 py-1 bg-purple-100 text-purple-800 rounded-full text-sm font-medium">
+                      {trait}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </motion.div>
+
+          {/* Navigation */}
+          <div className="flex gap-3 justify-between">
+            <button
+              onClick={handleBack}
+              className="flex items-center gap-2 px-6 py-2 bg-white border-2 border-gray-300 rounded-lg hover:bg-gray-50 transition"
+            >
+              <FaArrowLeft /> Back
+            </button>
+
+            <button
+              onClick={handleFinalSubmit}
+              disabled={isLoading}
+              className="flex items-center gap-2 px-6 py-2 bg-gradient-to-r from-purple-600 to-pink-600 text-white rounded-lg hover:shadow-lg transition disabled:opacity-50"
+            >
+              <FaCheck /> See Recommended Courses
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // Phase 3 - Results Preview and Confirmation
+  if (currentPhase === 'phase3') {
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-slate-50 to-slate-100 pt-20 pb-10">
+        <div className="max-w-2xl mx-auto">
+          <motion.div
+            initial={{ opacity: 0, scale: 0.95 }}
+            animate={{ opacity: 1, scale: 1 }}
+            className="bg-white rounded-lg shadow-lg p-6 mb-4"
+          >
+            <h2 className="text-2xl font-bold mb-6 text-center text-gray-800">Your Assessment Summary</h2>
+
+            <div className="space-y-6">
+              <div className="text-center">
+                <p className="text-sm font-semibold text-gray-600 mb-2">Identified Stream</p>
+                <p className="text-4xl font-bold text-transparent bg-clip-text bg-gradient-to-r from-purple-600 to-pink-600">
+                  {identifiedStream}
+                </p>
+              </div>
+
+              <div>
+                <p className="text-sm font-semibold text-gray-600 mb-3">Match Confidence</p>
+                <div className="flex items-center gap-4">
+                  <div className="flex-1 h-4 bg-gray-300 rounded-full overflow-hidden">
+                    <motion.div
+                      className="h-full bg-gradient-to-r from-purple-600 to-pink-600"
+                      initial={{ width: 0 }}
+                      animate={{ width: `${confidence * 100}%` }}
+                      transition={{ duration: 0.8 }}
+                    />
+                  </div>
+                  <p className="font-bold text-lg text-gray-800 w-16 text-right">{Math.round(confidence * 100)}%</p>
+                </div>
+                <p className="text-xs text-gray-500 mt-2">
+                  {confidence >= CONFIDENCE_THRESHOLD
+                    ? '✓ Excellent match - High confidence recommendation'
+                    : '◐ Good match - Recommended to explore'}
+                </p>
+              </div>
+
+              <div>
+                <p className="text-sm font-semibold text-gray-600 mb-3">Your Interest Profile</p>
+                <div className="flex flex-wrap gap-2">
+                  {interestProfile.map((trait, idx) => (
+                    <span key={idx} className="px-4 py-2 bg-gradient-to-r from-purple-100 to-pink-100 text-purple-900 rounded-full text-sm font-medium">
+                      {trait}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </motion.div>
+
+          {/* Navigation */}
+          <div className="flex gap-3 justify-between">
+            <button
+              onClick={handleBack}
+              className="flex items-center gap-2 px-6 py-2 bg-white border-2 border-gray-300 rounded-lg hover:bg-gray-50 transition"
+            >
+              <FaArrowLeft /> Back
+            </button>
+
+            <button
+              onClick={handleFinalSubmit}
+              disabled={isLoading}
+              className="flex items-center gap-2 px-6 py-2 bg-gradient-to-r from-purple-600 to-pink-600 text-white rounded-lg hover:shadow-lg transition disabled:opacity-50"
+            >
+              <FaCheck /> View Detailed Results
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+};
 
 export default Aptitude;

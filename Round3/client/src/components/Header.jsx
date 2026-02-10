@@ -555,7 +555,7 @@ const Home = () => {
                   ))}
                 </ul>
                 <button
-                  onClick={() => navigate("/")}
+                  onClick={() => navigate("/career-ai")}
                   className="bg-white text-blue-700 font-bold py-4 px-8 rounded-xl hover:bg-blue-50 transition shadow-lg w-fit"
                 >
                   Try AI Assessment

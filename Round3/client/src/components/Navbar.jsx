@@ -149,18 +149,11 @@ const Navbar = () => {
       gradient: "from-pink-400 to-rose-500"
     },
     {
-      name: "Gemini Chat",
+      name: "Ai Advisor",
       href: "/gemini-chat",
       id: "gemini-chat",
       icon: "",
       gradient: "from-blue-400 to-cyan-500"
-    },
-    {
-      name: "Deep Research",
-      href: "/deep-research",
-      id: "deep-research",
-      icon: "",
-      gradient: "from-violet-400 to-indigo-500"
     },
     {
       name: "Dashboard",

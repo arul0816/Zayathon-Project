@@ -52,8 +52,8 @@ export const useDeepResearch = () => {
 
         const { data } = response;
 
-        // Update conversation ID for multi-turn
-        if (data.conversationId && !conversationId) {
+        // Update conversation ID for multi-turn (always sync with backend)
+        if (data.conversationId) {
           setConversationId(data.conversationId);
         }
 
@@ -94,7 +94,11 @@ export const useDeepResearch = () => {
           return { success: false, cancelled: true };
         }
 
-        const errorMessage = err.response?.data?.error || err.message;
+        // Prefer backend error/message over generic Axios message
+        const errorMessage =
+          err.response?.data?.message ||
+          err.response?.data?.error ||
+          err.message;
 
         if (err.response?.status === 503) {
           setIsServiceAvailable(false);

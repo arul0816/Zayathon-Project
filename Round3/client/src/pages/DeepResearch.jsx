@@ -1,10 +1,20 @@
-import React, { useContext } from "react";
+import React, { useContext, useEffect } from "react";
 import DeepResearchChat from "../components/DeepResearchChat";
 import ScrollToTop from "../components/ScrollToTop";
 import { AppContext } from "../context/AppContext";
+import { useNavigate } from "react-router-dom";
 
 const DeepResearch = () => {
-  const { USERDATA } = useContext(AppContext);
+  const { USERDATA, isLoggedIn, loading } = useContext(AppContext);
+  const navigate = useNavigate();
+
+  // Protect Deep Research route behind authentication
+  useEffect(() => {
+    // Only redirect after initial auth check completes
+    if (!loading && isLoggedIn === false) {
+      navigate("/login");
+    }
+  }, [isLoggedIn, loading, navigate]);
 
   return (
     <div className="deep-research-page min-h-screen bg-gradient-to-br from-slate-900 via-slate-800 to-black pt-20 pb-10">
@@ -23,9 +33,11 @@ const DeepResearch = () => {
       </div>
 
       {/* Main Content */}
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <DeepResearchChat userProfile={USERDATA} />
-      </div>
+      {!loading && isLoggedIn && (
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <DeepResearchChat userProfile={USERDATA} />
+        </div>
+      )}
     </div>
   );
 };

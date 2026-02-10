@@ -15,18 +15,18 @@ export const register = async (req, res) => {
 
   try {
     const existingUser = await userModel.findOne({ email });
-    
+
     if (existingUser) {
       return res.json({ success: false, message: 'User already exists' });
     }
 
     // Create user - let pre-save middleware handle hashing
-    const user = new userModel({ 
-      name, 
-      email, 
+    const user = new userModel({
+      name,
+      email,
       password
     });
-    
+
     await user.save();
 
     // Generate token
@@ -36,7 +36,7 @@ export const register = async (req, res) => {
     res.cookie('token', token, {
       httpOnly: true,
       secure: process.env.NODE_ENV === 'production',
-      sameSite: process.env.NODE_ENV === 'production' ? 'none' : 'strict',
+      sameSite: process.env.NODE_ENV === 'production' ? 'none' : 'lax',
       maxAge: 7 * 24 * 60 * 60 * 1000
     });
 
@@ -84,7 +84,7 @@ export const login = async (req, res) => {
     if (!isMatch) {
       return res.json({ success: false, message: 'Invalid password' });
     }
-    
+
     // Generate token
     const token = Jwt.sign({ id: user._id }, process.env.JWT_SECRET, { expiresIn: '7d' });
 
@@ -92,7 +92,7 @@ export const login = async (req, res) => {
     res.cookie('token', token, {
       httpOnly: true,
       secure: process.env.NODE_ENV === 'production',
-      sameSite: process.env.NODE_ENV === 'production' ? 'none' : 'strict',
+      sameSite: process.env.NODE_ENV === 'production' ? 'none' : 'lax',
       maxAge: 7 * 24 * 60 * 60 * 1000
     });
 
@@ -111,7 +111,7 @@ export const logout = async (req, res) => {
     res.clearCookie('token', {
       httpOnly: true,
       secure: process.env.NODE_ENV === 'production',
-      sameSite: process.env.NODE_ENV === 'production' ? 'none' : 'strict',
+      sameSite: process.env.NODE_ENV === 'production' ? 'none' : 'lax',
     });
     return res.json({ success: true, message: "Logged Out" });
   } catch (error) {
@@ -307,7 +307,7 @@ export const resetPassword = async (req, res) => {
 
     // Hash new password
     const hashedPassword = await bcrypt.hash(newPassword, 10);
-    
+
     // Update user password
     await userModel.findByIdAndUpdate(user._id, {
       password: hashedPassword,

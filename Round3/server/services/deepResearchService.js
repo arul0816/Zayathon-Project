@@ -8,7 +8,9 @@ import fetch from "node-fetch";
 import axios from "axios";
 
 const DEEP_AI_URL = process.env.DEEP_AI_API_URL || "http://localhost:8000";
-const DEEP_AI_TIMEOUT = parseInt(process.env.DEEP_AI_TIMEOUT || "30000");
+// Give Deep Research more time by default (90s),
+// can be overridden via env var DEEP_AI_TIMEOUT (in ms)
+const DEEP_AI_TIMEOUT = parseInt(process.env.DEEP_AI_TIMEOUT || "90000");
 
 /**
  * Call Deep Research Agentic AI
@@ -41,10 +43,16 @@ export const callDeepResearch = async (query, userContext, conversationId = null
       throw new Error("Deep Research AI server is not running. Please start it first.");
     }
     if (error.code === "ECONNABORTED") {
-      throw new Error("Research query timed out. Please try a simpler query.");
+      throw new Error(
+        "Deep Research AI took too long to respond. Please try again, or reduce the scope of your query."
+      );
     }
 
-    throw new Error(`Deep Research failed: ${error.message}`);
+    throw new Error(
+      error.response?.data?.error ||
+        error.response?.data?.message ||
+        `Deep Research failed: ${error.message}`
+    );
   }
 };
 
