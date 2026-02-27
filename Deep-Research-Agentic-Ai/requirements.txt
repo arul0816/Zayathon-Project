@@ -1,0 +1,26 @@
+langchain
+langchain-groq
+langchain-community
+langchain-core
+langchain-tavily
+
+langsmith
+
+langgraph
+
+typing-extensions
+pydantic
+
+arxiv
+google-search-results
+wikipedia
+
+streamlit
+
+# API Server Dependencies
+fastapi==0.109.0
+uvicorn==0.27.0
+python-dotenv==1.0.0
+
+# For async operations
+httpx==0.25.2
